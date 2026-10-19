@@ -1,7 +1,7 @@
 export const HtmlModes = {
 	HTML: 'html',
 	MARKDOWN: 'markdown',
-	JADE: 'jade' // unsafe eval is put in manifest for this file
+	JADE: 'jade' // compiled in a sandboxed iframe in the extension (needs eval)
 };
 export const CssModes = {
 	CSS: 'css',

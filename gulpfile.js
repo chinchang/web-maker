@@ -70,6 +70,7 @@ gulp.task('copyFiles', function () {
 			.src([
 				'src/preview.html',
 				'src/indexpm.html',
+				'src/pug-sandbox.html',
 				'src/detached-window.js',
 				'src/icon-48.png',
 				'src/icon-128.png',

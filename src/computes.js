@@ -1,6 +1,7 @@
 import { deferred } from './deferred';
 import { addInfiniteLoopProtection } from './utils';
 import { HtmlModes, CssModes, JsModes } from './codeModes';
+import { renderPugInSandbox } from './pugSandbox';
 
 const esprima = require('esprima-next');
 
@@ -23,6 +24,8 @@ export function computeHtml(userCode, mode) {
 						code
 					}
 		);
+	} else if (mode === HtmlModes.JADE && window.IS_EXTENSION) {
+		renderPugInSandbox(code).then(html => d.resolve({ code: html }), d.reject);
 	} else if (mode === HtmlModes.JADE) {
 		d.resolve(
 			window.jade

@@ -2,6 +2,7 @@ import { trackEvent } from './analytics';
 import { computeHtml, computeCss, computeJs } from './computes';
 import { modes, HtmlModes, CssModes, JsModes } from './codeModes';
 import { deferred } from './deferred';
+import { loadPugSandbox } from './pugSandbox';
 import { getExtensionFromFileName } from './fileUtils';
 import { getAllAssets, LOCAL_ASSET_PREFIX } from './localAssetService';
 import confetti from 'canvas-confetti';
@@ -630,7 +631,9 @@ export function handleModeRequirements(mode) {
 		d.resolve();
 	}
 
-	if (mode === HtmlModes.JADE) {
+	if (mode === HtmlModes.JADE && window.IS_EXTENSION) {
+		loadPugSandbox().then(setLoadedFlag);
+	} else if (mode === HtmlModes.JADE) {
 		loadJS(`${baseTranspilerPath}/jade.js`).then(setLoadedFlag);
 	} else if (mode === HtmlModes.MARKDOWN) {
 		loadJS(`${baseTranspilerPath}/marked.js`).then(setLoadedFlag);

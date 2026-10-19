@@ -1,0 +1,23 @@
+<!--
+	Sandboxed page (see "sandbox" in manifest.json) used by the extension to
+	compile Pug. Pug compiles templates with `new Function`, which isn't allowed
+	by the CSP of regular extension pages in MV3.
+-->
+<meta charset="UTF-8" />
+<script src="lib/transpilers/jade.js"></script>
+<script>
+	window.addEventListener('message', e => {
+		const { pugRequestId, code } = e.data || {};
+		if (pugRequestId === undefined) {
+			return;
+		}
+		try {
+			e.source.postMessage({ pugRequestId, html: jade.render(code) }, '*');
+		} catch (error) {
+			e.source.postMessage(
+				{ pugRequestId, error: error.message || String(error) },
+				'*'
+			);
+		}
+	});
+</script>

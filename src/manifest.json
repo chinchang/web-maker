@@ -20,7 +20,7 @@
 		"default_icon": "icon-16.png"
 	},
 	"sandbox": {
-		"pages": ["indexpm.html"]
+		"pages": ["indexpm.html", "pug-sandbox.html"]
 	},
 	"background": {
 		"service_worker": "eventPage.js",

@@ -11,8 +11,8 @@ window.addEventListener('message', e => {
 		document.querySelector('iframe').src = e.data.url;
 	}
 
-	// Forward expression evaluation to inner iframe
-	if (e.data && e.data.exprToEval) {
+	// Forward CSS-only updates & expression evaluation to inner iframe
+	if (e.data && (e.data.isCssOnly || e.data.exprToEval)) {
 		const frame = document.querySelector('iframe');
 		frame.contentWindow.postMessage(e.data, '*');
 	}

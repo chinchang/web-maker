@@ -275,7 +275,7 @@ export default class ContentWrap extends Component {
 			js: this.cmCodes.js
 		};
 		log('🔎 setPreviewContent', isForced);
-		const targetFrame = this.detachedWindow ? this.detachedWindow : this.frame;
+		const targetWindow = this.detachedWindow || this.frame.contentWindow;
 
 		const cssMode = this.props.currentItem.cssMode;
 		// If just CSS was changed (and everything shudn't be empty),
@@ -294,7 +294,7 @@ export default class ContentWrap extends Component {
 					this.cm.css.setValue(result.code || '');
 				}
 
-				this.frame.contentWindow.postMessage(
+				targetWindow.postMessage(
 					{ isCssOnly: true, css: result.code || '' },
 					'*'
 				);
@@ -686,7 +686,10 @@ export default class ContentWrap extends Component {
 		} else if (e.which === 13) {
 			this.onMessageFromConsole('> ' + e.target.value);
 
-			this.frame.contentWindow.postMessage({ exprToEval: e.target.value }, '*');
+			(this.detachedWindow || this.frame.contentWindow).postMessage(
+				{ exprToEval: e.target.value },
+				'*'
+			);
 
 			e.target.value = '';
 			trackEvent('fn', 'evalConsoleExpr');

@@ -580,7 +580,10 @@ export default class ContentWrapFiles extends Component {
 			this.onMessageFromConsole('> ' + e.target.value);
 
 			/* eslint-disable no-underscore-dangle */
-			this.frame.contentWindow.postMessage({ exprToEval: e.target.value }, '*');
+			(this.detachedWindow || this.frame.contentWindow).postMessage(
+				{ exprToEval: e.target.value },
+				'*'
+			);
 
 			/* eslint-enable no-underscore-dangle */
 

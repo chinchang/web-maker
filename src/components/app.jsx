@@ -456,6 +456,9 @@ export default class App extends Component {
 	}
 
 	incrementUnsavedChanges() {
+		// Monotonic edit counter (never reset). Used by `saveCode` to know how many
+		// edits happened while a save was in flight.
+		this.totalEditCount = (this.totalEditCount || 0) + 1;
 		this.setState(prevState => {
 			const newCount = prevState.unsavedEditCount + 1;
 
@@ -1352,6 +1355,8 @@ export default class App extends Component {
 
 		log('saving key', key || currentItem.id, currentItem);
 
+		const totalEditCountAtSave = this.totalEditCount || 0;
+
 		function onSaveComplete() {
 			// No feedback on saving `code` key. Its just to silently preserve
 			// last written code.
@@ -1365,7 +1370,12 @@ export default class App extends Component {
 			} else {
 				alertsService.add('Item saved.');
 			}
-			this.setState({ unsavedEditCount: 0 });
+			// The item got serialized when the save started, so edits made while
+			// the save was in flight are still unsaved.
+			const editsDuringSave = (this.totalEditCount || 0) - totalEditCountAtSave;
+			this.setState(prevState => ({
+				unsavedEditCount: Math.min(prevState.unsavedEditCount, editsDuringSave)
+			}));
 		}
 
 		return itemService

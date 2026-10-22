@@ -32,11 +32,6 @@ const PREVIEW_FRAME_HOST = window.location.href.includes('localhost')
 	? 'http://localhost:7888'
 	: `https://wbmakr.com`;
 
-let cachedSandboxAttribute = '';
-
-// prevents refreshes when iframe is currently being refreshed
-let frameRefreshPromise = null;
-
 export default class ContentWrap extends Component {
 	constructor(props) {
 		super(props);
@@ -93,6 +88,10 @@ export default class ContentWrap extends Component {
 	}
 	componentDidMount() {
 		this.props.onRef(this);
+
+		this.frameInitialLoadPromise = new Promise(resolve => {
+			this.frame.addEventListener('load', resolve, { once: true });
+		});
 
 		// Listen for logs from preview frame
 		window.addEventListener('message', e => {
@@ -194,48 +193,34 @@ export default class ContentWrap extends Component {
 			log('✉️ Sending message to detached window');
 			this.detachedWindow.postMessage({ contents }, '*');
 		} else {
-			// 1. we refresh the frame so that all JS is cleared in the frame. this will
-			// break the iframe since sandboxed frame isn't served by SW (needed for offline support)
-			// 2. we cache and remove the sandbox attribute and refresh again so that it gets served by SW
-			// 3. we add back cached sandbox attr & write the contents to the iframe
-			const refreshAndDo = fn => {
-				frameRefreshPromise =
-					frameRefreshPromise ||
-					// Race earlier had a settimeout too as a fallback. It was removed because onload
-					// was firing 100% times.
-					// TODO: remove race
-					Promise.race([
-						new Promise(resolve => {
-							this.frame.onload = () => {
-								resolve('onload');
-							};
-						})
-					]);
+			// Only the latest contents matter. If a frame refresh is already in flight,
+			// its onload will write these contents instead of the older ones.
+			this.pendingFrameContents = contents;
+			if (this.frameRefreshPromise) {
+				return;
+			}
 
-				frameRefreshPromise.then(resolutionReason => {
-					frameRefreshPromise = null;
-					log('resolved with ', resolutionReason);
-					fn();
+			if (this.hasWrittenToFrame) {
+				// Refresh the frame so that all JS from the previous run is cleared.
+				this.frameRefreshPromise = new Promise(resolve => {
+					this.frame.onload = resolve;
 				});
-
 				this.frame.src = this.frame.src;
-			};
-			const writeInsideIframe = () => {
-				if (!cachedSandboxAttribute && window.DEBUG) {
-					// alert('sandbox empty');
-				}
-				log('sending PM');
+			} else {
+				// Frame hasn't run any user code yet. No need to refresh it, just wait
+				// for its initial load.
+				this.frameRefreshPromise = this.frameInitialLoadPromise;
+			}
+			this.hasWrittenToFrame = true;
 
-				this.frame.contentWindow.postMessage({ contents }, '*');
-			};
-			// refreshAndDo(() => {
-			// 	cachedSandboxAttribute = this.frame.getAttribute('sandbox');
-			// 	// console.log('removing sandbox', sandbox);
-			// 	// this.frame.setAttribute('sweet', sandbox);
-			// 	// this.frame.removeAttribute('sandbox');
-			// 	refreshAndDo(writeInsideIframe);
-			// });
-			refreshAndDo(writeInsideIframe);
+			this.frameRefreshPromise.then(() => {
+				this.frameRefreshPromise = null;
+				log('sending PM');
+				this.frame.contentWindow.postMessage(
+					{ contents: this.pendingFrameContents },
+					'*'
+				);
+			});
 		}
 	}
 	cleanupErrors(lang) {

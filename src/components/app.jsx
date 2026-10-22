@@ -360,7 +360,8 @@ export default class App extends Component {
 				if (window.codeLayout) {
 					result.layoutMode = window.codeLayout;
 				}
-				this.toggleLayout(result.layoutMode);
+				// Item isn't loaded yet. Preview gets refreshed once it loads.
+				this.toggleLayout(result.layoutMode, { skipPreview: true });
 				this.state.prefs.layoutMode = result.layoutMode;
 				if (result.code) {
 					lastCode = result.code;
@@ -491,10 +492,13 @@ export default class App extends Component {
 
 	refreshEditor() {
 		// if window.codeLayout is set, use it, otherwise use the current item's layout mode
+		// `contentWrap.refreshEditor()` below refreshes the preview once modes are
+		// ready, so skip the layout's own preview refresh.
 		this.toggleLayout(
 			window.codeLayout
 				? window.codeLayout
-				: this.state.currentItem.layoutMode || this.state.prefs.layoutMode
+				: this.state.currentItem.layoutMode || this.state.prefs.layoutMode,
+			{ skipPreview: true }
 		);
 		this.updateExternalLibCount();
 		this.contentWrap.refreshEditor();
@@ -1212,7 +1216,12 @@ export default class App extends Component {
 			externalLibCount: noOfExternalLibs
 		});
 	}
-	toggleLayout(mode) {
+	/**
+	 * @param {number} mode Layout mode to apply
+	 * @param {boolean} skipPreview Don't refresh the preview after applying the layout.
+	 * Useful when the caller refreshes the preview itself.
+	 */
+	toggleLayout(mode, { skipPreview } = {}) {
 		/* eslint-disable no-param-reassign */
 		mode = window.innerWidth < 600 ? 6 : mode;
 
@@ -1241,6 +1250,9 @@ export default class App extends Component {
 		}
 		this.setState({ currentLayoutMode: mode }, async () => {
 			this.contentWrap.resetSplitting();
+			if (skipPreview) {
+				return;
+			}
 			await this.contentWrap.handleAllModeRequirements();
 			this.contentWrap.setPreviewContent(true);
 		});

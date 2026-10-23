@@ -97,9 +97,11 @@ export default class ContentWrapFiles extends Component {
 			this.props.currentItem.createdOn !== nextProps.currentItem.createdOn ||
 			this.props.currentItem.id !== nextProps.currentItem.id
 		) {
-			this.fileBuffers = {};
+			this.disposeFileBuffers();
 			this.state.selectedFile = null;
 			this.resetSentFiles();
+		} else if (nextProps.currentItem.files !== this.props.currentItem.files) {
+			this.disposeRemovedFileBuffers(nextProps.currentItem.files);
 		}
 
 		// If selectedFile got deleted
@@ -176,6 +178,39 @@ export default class ContentWrapFiles extends Component {
 	componentWillUnmount() {
 		this.commandPaletteSubscriptions.forEach(unsubscribeFn => unsubscribeFn());
 		window.removeEventListener('focus', this.resetSentFiles);
+		this.disposeFileBuffers();
+	}
+
+	/**
+	 * Disposes the editor models of file buffers, as Monaco keeps models alive
+	 * until they are disposed.
+	 * @param {array} paths Paths of the buffers to dispose. All, if not passed.
+	 */
+	disposeFileBuffers(paths = Object.keys(this.fileBuffers)) {
+		paths.forEach(path => {
+			const { model } = this.fileBuffers[path];
+			// CodeMirror docs don't need disposing
+			if (model.dispose) {
+				model.dispose();
+			}
+			delete this.fileBuffers[path];
+		});
+	}
+
+	/**
+	 * Disposes the buffers of files that don't exist anymore in `files`.
+	 * @param {array} files New files structure for the item
+	 */
+	disposeRemovedFileBuffers(files) {
+		const paths = new Set(linearizeFiles(files).map(file => file.path));
+		this.disposeFileBuffers(
+			Object.keys(this.fileBuffers).filter(
+				path =>
+					!paths.has(path) &&
+					// A renamed file's buffer stays under its old path & may be in use.
+					this.fileBuffers[path].model !== this.currentModel
+			)
+		);
 	}
 
 	/**
@@ -525,7 +560,8 @@ export default class ContentWrapFiles extends Component {
 			selectedFile: file
 		});
 
-		this.editor.setModel(this.fileBuffers[file.path].model);
+		this.currentModel = this.fileBuffers[file.path].model;
+		this.editor.setModel(this.currentModel);
 		if (this.fileBuffers[file.path].state) {
 			this.editor.restoreViewState(this.fileBuffers[file.path].state);
 		}

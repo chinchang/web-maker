@@ -76,7 +76,9 @@ export default class CodeEditor extends Component {
 		this.initEditor();
 	}
 	componentWillUnmount() {
+		this.isUnmounted = true;
 		this.destroyYjsBinding();
+		this.disposeEditor();
 	}
 	shouldComponentUpdate(nextProps) {
 		// Handle Yjs binding changes (entering/leaving multiplayer)
@@ -121,6 +123,8 @@ export default class CodeEditor extends Component {
 
 		// Only condition when this component updates is when prop.type changes
 		if (nextProps.type !== this.props.type) {
+			this.destroyYjsBinding();
+			this.disposeEditor();
 			if (
 				this.node.parentElement.querySelector('.monaco-editor, .CodeMirror')
 			) {
@@ -280,6 +284,19 @@ export default class CodeEditor extends Component {
 	}
 
 	/**
+	 * Frees the current editor instance. Monaco editors keep listeners, DOM
+	 * observers & their models alive until they are disposed.
+	 */
+	disposeEditor() {
+		if (this.instance && this.instance.dispose) {
+			this.instance.dispose();
+			if (window.monacoInstance === this.instance) {
+				window.monacoInstance = null;
+			}
+		}
+	}
+
+	/**
 	 * Converts codemirror mode value to monaco language values.
 	 * TODO: Refactor to not be codemirror related.
 	 * @param {string} mode Codemirror mode value
@@ -319,6 +336,10 @@ export default class CodeEditor extends Component {
 	async initEditor() {
 		this.editorReadyDeferred = deferred();
 		await this.loadDeps();
+		// Got unmounted while the deps were loading
+		if (this.isUnmounted) {
+			return;
+		}
 
 		const { options, prefs } = this.props;
 		if (this.props.type === 'monaco') {

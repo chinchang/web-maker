@@ -15,11 +15,17 @@ export function ItemTile({
 	inline,
 	hasOptions = true,
 	collections,
+	// Collections sorted by name. Computed from `collections` if not passed.
+	sortedCollections,
 	itemCollectionIds,
 	onAddToCollection,
 	onRemoveFromCollection
 }) {
-	const collectionList = collections ? Object.values(collections) : [];
+	const collectionList =
+		sortedCollections ||
+		(collections
+			? Object.values(collections).sort((a, b) => a.name.localeCompare(b.name))
+			: []);
 	const hasCollections = collectionList.length > 0;
 
 	return (
@@ -50,22 +56,20 @@ export function ItemTile({
 									<path d="M10 4H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2Z" />
 								</svg>
 							}
-							menuItems={collectionList
-								.sort((a, b) => a.name.localeCompare(b.name))
-								.map(col => {
-									const isInCollection =
-										itemCollectionIds && itemCollectionIds.includes(col.id);
-									return {
-										label: `${col.name}${isInCollection ? ' \u2713' : ''}`,
-										onClick: () => {
-											if (isInCollection) {
-												onRemoveFromCollection(col.id, item.id);
-											} else {
-												onAddToCollection(col.id, item.id);
-											}
+							menuItems={collectionList.map(col => {
+								const isInCollection =
+									itemCollectionIds && itemCollectionIds.includes(col.id);
+								return {
+									label: `${col.name}${isInCollection ? ' \u2713' : ''}`,
+									onClick: () => {
+										if (isInCollection) {
+											onRemoveFromCollection(col.id, item.id);
+										} else {
+											onAddToCollection(col.id, item.id);
 										}
-									};
-								})}
+									}
+								};
+							})}
 						/>
 					</span>
 				) : null}

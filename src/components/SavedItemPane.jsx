@@ -1,11 +1,44 @@
 import { h } from 'preact';
-import { useState, useEffect, useRef } from 'preact/hooks';
+import {
+	useState,
+	useEffect,
+	useRef,
+	useMemo,
+	useCallback
+} from 'preact/hooks';
+import { memo } from 'preact/compat';
 import { log } from '../utils';
 import { trackEvent } from '../analytics';
 import { ItemTile } from './ItemTile';
 import { CollectionChip } from './CollectionChip';
 import { Trans, t } from '@lingui/macro';
 import { I18n } from '@lingui/react';
+import { SEARCH_DEBOUNCE_MS } from '../config';
+
+// Shared, so that items without collections always get the same prop value.
+const NO_COLLECTION_IDS = [];
+
+/**
+ * Tile in the saved items list. Memoized, so that a tile re-renders only when
+ * its item or the collections change, and not on every search keystroke.
+ */
+const SavedItemTile = memo(function SavedItemTile({
+	item,
+	onSelect,
+	onFork,
+	onRemove,
+	...props
+}) {
+	return (
+		<ItemTile
+			item={item}
+			onClick={() => onSelect(item)}
+			onForkBtnClick={e => onFork(item, e)}
+			onRemoveBtnClick={e => onRemove(item, e)}
+			{...props}
+		/>
+	);
+});
 
 export default function SavedItemPane({
 	itemsMap,
@@ -26,10 +59,22 @@ export default function SavedItemPane({
 	onRemoveItemFromCollection
 }) {
 	const [items, setItems] = useState([]);
-	const [filteredItems, setFilteredItems] = useState([]);
+	const [searchText, setSearchText] = useState('');
 	const [isCreatingCollection, setIsCreatingCollection] = useState(false);
 	const [newCollectionName, setNewCollectionName] = useState('');
 	const searchInputRef = useRef();
+	const searchTimerRef = useRef();
+
+	// Latest handler props. The parent passes new functions on every render, so
+	// tiles get stable wrappers that call these instead.
+	const handlerPropsRef = useRef();
+	handlerPropsRef.current = {
+		onItemSelect,
+		onItemRemove,
+		onItemFork,
+		onAddItemToCollection,
+		onRemoveItemFromCollection
+	};
 
 	useEffect(() => {
 		if (!itemsMap) return;
@@ -45,7 +90,6 @@ export default function SavedItemPane({
 			return b.updatedOn - a.updatedOn;
 		});
 		setItems(newItems);
-		setFilteredItems(newItems);
 	}, [itemsMap, activeCollectionId, collections]);
 
 	useEffect(() => {
@@ -53,27 +97,70 @@ export default function SavedItemPane({
 		if (isOpen) {
 			searchInputRef.current.value = '';
 			searchInputRef.current.focus();
-		}
-		// Closing
-		if (!isOpen) {
-			setFilteredItems([]);
+			clearTimeout(searchTimerRef.current);
+			setSearchText('');
 		}
 	}, [isOpen]);
+
+	useEffect(() => () => clearTimeout(searchTimerRef.current), []);
+
+	const filteredItems = useMemo(() => {
+		// No need to render tiles while the pane is closed
+		if (!isOpen) {
+			return [];
+		}
+		if (!searchText) {
+			return items;
+		}
+		return items.filter(
+			item => item.title.toLowerCase().indexOf(searchText) !== -1
+		);
+	}, [isOpen, items, searchText]);
+
+	// Collection IDs of each item, by item ID
+	const itemCollectionIdsMap = useMemo(() => {
+		const map = {};
+		Object.keys(collections || {}).forEach(cId => {
+			const collectionItemIds = collections[cId].items;
+			if (!Array.isArray(collectionItemIds)) return;
+			collectionItemIds.forEach(itemId => {
+				map[itemId] = map[itemId] || [];
+				if (!map[itemId].includes(cId)) {
+					map[itemId].push(cId);
+				}
+			});
+		});
+		return map;
+	}, [collections]);
+
+	const sortedCollections = useMemo(
+		() =>
+			Object.values(collections || {}).sort((a, b) =>
+				a.name.localeCompare(b.name)
+			),
+		[collections]
+	);
 
 	function onCloseIntent() {
 		closeHandler();
 	}
-	function itemClickHandler(item) {
-		onItemSelect(item);
-	}
-	function itemRemoveBtnClickHandler(item, e) {
+	const itemClickHandler = useCallback(item => {
+		handlerPropsRef.current.onItemSelect(item);
+	}, []);
+	const itemRemoveBtnClickHandler = useCallback((item, e) => {
 		e.stopPropagation();
-		onItemRemove(item);
-	}
-	function itemForkBtnClickHandler(item, e) {
+		handlerPropsRef.current.onItemRemove(item);
+	}, []);
+	const itemForkBtnClickHandler = useCallback((item, e) => {
 		e.stopPropagation();
-		onItemFork(item);
-	}
+		handlerPropsRef.current.onItemFork(item);
+	}, []);
+	const addToCollectionHandler = useCallback((collectionId, itemId) => {
+		handlerPropsRef.current.onAddItemToCollection(collectionId, itemId);
+	}, []);
+	const removeFromCollectionHandler = useCallback((collectionId, itemId) => {
+		handlerPropsRef.current.onRemoveItemFromCollection(collectionId, itemId);
+	}, []);
 	function keyDownHandler(event) {
 		if (!isOpen) {
 			return;
@@ -167,13 +254,12 @@ export default function SavedItemPane({
 
 	function searchInputHandler(e) {
 		const text = e.target.value.toLowerCase().trim();
-		if (!text) {
-			setFilteredItems(items);
-		} else {
-			setFilteredItems(
-				items.filter(item => item.title.toLowerCase().indexOf(text) !== -1)
-			);
-		}
+		// Filter once typing pauses, instead of on every keystroke
+		clearTimeout(searchTimerRef.current);
+		searchTimerRef.current = setTimeout(
+			() => setSearchText(text),
+			SEARCH_DEBOUNCE_MS
+		);
 		trackEvent('ui', 'searchInputType');
 	}
 
@@ -186,18 +272,6 @@ export default function SavedItemPane({
 		}
 	}
 
-	function getItemCollectionIds(itemId) {
-		if (!collections) return [];
-		return Object.keys(collections).filter(
-			cId =>
-				Array.isArray(collections[cId].items) &&
-				collections[cId].items.includes(itemId)
-		);
-	}
-
-	const sortedCollections = Object.values(collections || {}).sort((a, b) =>
-		a.name.localeCompare(b.name)
-	);
 	const hasCollections = sortedCollections.length > 0;
 
 	return (
@@ -325,18 +399,19 @@ export default function SavedItemPane({
 							</div>
 						) : null}
 						{filteredItems.map(item => (
-							<ItemTile
+							<SavedItemTile
+								key={item.id}
 								item={item}
-								onClick={() => itemClickHandler(item)}
-								onForkBtnClick={e => itemForkBtnClickHandler(item, e)}
-								onRemoveBtnClick={e => itemRemoveBtnClickHandler(item, e)}
-								onToggleVisibilityBtnClick={e =>
-									itemVisibilityToggleHandler(item, e)
-								}
+								onSelect={itemClickHandler}
+								onFork={itemForkBtnClickHandler}
+								onRemove={itemRemoveBtnClickHandler}
 								collections={collections}
-								itemCollectionIds={getItemCollectionIds(item.id)}
-								onAddToCollection={onAddItemToCollection}
-								onRemoveFromCollection={onRemoveItemFromCollection}
+								sortedCollections={sortedCollections}
+								itemCollectionIds={
+									itemCollectionIdsMap[item.id] || NO_COLLECTION_IDS
+								}
+								onAddToCollection={addToCollectionHandler}
+								onRemoveFromCollection={removeFromCollectionHandler}
 							/>
 						))}
 						{!items.length ? (

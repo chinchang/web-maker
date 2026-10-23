@@ -24,12 +24,15 @@ const DropdownMenu = ({
 		}
 	};
 
+	// Listen for outside clicks only while open. Every saved item tile has a
+	// dropdown, so a listener per closed dropdown adds up.
 	useEffect(() => {
+		if (!isOpen) return;
 		document.addEventListener('mousedown', handleClickOutside);
 		return () => {
 			document.removeEventListener('mousedown', handleClickOutside);
 		};
-	}, []);
+	}, [isOpen]);
 
 	return (
 		<div className="dropdown">

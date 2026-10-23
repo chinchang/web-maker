@@ -22,7 +22,7 @@ import { trackEvent } from '../analytics';
 import CodeMirror from '../CodeMirror';
 import 'codemirror/mode/meta';
 import { SidePane } from './SidePane';
-import { Console } from './Console';
+import { Console, appendLogs, createLogBatcher } from './Console';
 import { SWITCH_FILE_EVENT } from '../commands';
 import { commandPaletteService } from '../commandPaletteService';
 import { PreviewDimension } from './PreviewDimension';
@@ -43,9 +43,13 @@ export default class ContentWrapFiles extends Component {
 			isConsoleOpen: false,
 			isCssSettingsModalOpen: false,
 			logs: [],
+			hiddenLogCount: 0,
 			editorOptions: this.getEditorOptions()
 		};
 
+		this.logBatcher = createLogBatcher(newLogs =>
+			this.setState(prevState => appendLogs(prevState, newLogs))
+		);
 		this.fileBuffers = {};
 		this.updateTimer = null;
 		this.htmlMode = HtmlModes.HTML;
@@ -540,9 +544,7 @@ export default class ContentWrapFiles extends Component {
 			}
 			return arg;
 		});
-		this.setState({
-			logs: [...this.state.logs, logs]
-		});
+		this.logBatcher.add(logs);
 	}
 
 	previewException(error) {
@@ -564,7 +566,8 @@ export default class ContentWrapFiles extends Component {
 		this.toggleConsole();
 	}
 	clearConsole() {
-		this.setState({ logs: [] });
+		this.logBatcher.clear();
+		this.setState({ logs: [], hiddenLogCount: 0 });
 	}
 	clearConsoleBtnClickHandler() {
 		this.clearConsole();
@@ -688,6 +691,7 @@ export default class ContentWrapFiles extends Component {
 
 							<Console
 								logs={this.state.logs}
+								hiddenLogCount={this.state.hiddenLogCount}
 								isConsoleOpen={this.state.isConsoleOpen}
 								onConsoleHeaderDblClick={this.consoleHeaderDblClickHandler}
 								onClearConsoleBtnClick={this.clearConsoleBtnClickHandler}

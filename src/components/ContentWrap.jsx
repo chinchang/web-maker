@@ -13,7 +13,7 @@ import {
 } from '../utils';
 import { SplitPane } from './SplitPane.jsx';
 import { trackEvent } from '../analytics';
-import { Console } from './Console';
+import { Console, appendLogs, createLogBatcher } from './Console';
 import CssSettingsModal from './CssSettingsModal';
 import { PreviewDimension } from './PreviewDimension.jsx';
 import Modal from './Modal.jsx';
@@ -41,10 +41,14 @@ export default class ContentWrap extends Component {
 				'true',
 			isCssSettingsModalOpen: false,
 			activeCodeTab: 'html',
-			logs: []
+			logs: [],
+			hiddenLogCount: 0
 		};
 
 		this.updateTimer = null;
+		this.logBatcher = createLogBatcher(newLogs =>
+			this.setState(prevState => appendLogs(prevState, newLogs))
+		);
 		this.htmlMode = HtmlModes.HTML;
 		this.jsMode = HtmlModes.HTML;
 		this.cssMode = CssModes.CSS;
@@ -634,7 +638,7 @@ export default class ContentWrap extends Component {
 			}
 			return arg;
 		});
-		this.setState({ logs: [...this.state.logs, logs] });
+		this.logBatcher.add(logs);
 	}
 
 	previewException(error) {
@@ -656,7 +660,8 @@ export default class ContentWrap extends Component {
 		this.toggleConsole();
 	}
 	clearConsole() {
-		this.setState({ logs: [] });
+		this.logBatcher.clear();
+		this.setState({ logs: [], hiddenLogCount: 0 });
 	}
 	clearConsoleBtnClickHandler() {
 		this.clearConsole();
@@ -1078,6 +1083,7 @@ export default class ContentWrap extends Component {
 
 								<Console
 									logs={this.state.logs}
+									hiddenLogCount={this.state.hiddenLogCount}
 									isConsoleOpen={this.state.isConsoleOpen}
 									onConsoleHeaderDblClick={this.consoleHeaderDblClickHandler}
 									onClearConsoleBtnClick={this.clearConsoleBtnClickHandler}

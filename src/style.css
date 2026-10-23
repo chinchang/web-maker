@@ -2052,6 +2052,10 @@ body.light-theme .alerts-container {
 	padding: 5px 10px;
 	border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
+.console__hidden-logs {
+	opacity: 0.6;
+	font-style: italic;
+}
 /* Matches react-inspector's font so strings line up with other values */
 .console__string {
 	font-family: Menlo, monospace;

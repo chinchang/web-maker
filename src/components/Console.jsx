@@ -4,6 +4,59 @@ import { Trans, t, NumberFormat } from '@lingui/macro';
 import { I18n } from '@lingui/react';
 import { PureComponent } from 'preact/compat';
 import { HStack } from './Stack.jsx';
+import { CONSOLE_MAX_LOGS, CONSOLE_LOG_FLUSH_DELAY_MS } from '../config';
+
+let lastLogId = 0;
+
+/**
+ * Returns the new console state with `newLogs` appended. Keeps at most
+ * CONSOLE_MAX_LOGS entries and counts the dropped ones in `hiddenLogCount`.
+ * @param {object} prevState State having `logs` & `hiddenLogCount`
+ * @param {array} newLogs Array of logs, each being the args of a console call
+ */
+export function appendLogs(prevState, newLogs) {
+	const logs = [
+		...prevState.logs,
+		...newLogs.map(args => ({ id: ++lastLogId, args }))
+	];
+	const overflowCount = logs.length - CONSOLE_MAX_LOGS;
+	if (overflowCount <= 0) {
+		return { logs };
+	}
+	return {
+		logs: logs.slice(overflowCount),
+		hiddenLogCount: (prevState.hiddenLogCount || 0) + overflowCount
+	};
+}
+
+/**
+ * Collects logs and calls `onFlush` with all of them together, so that a burst
+ * of logs causes a single render.
+ * @param {function} onFlush Called with the array of collected logs
+ */
+export function createLogBatcher(onFlush) {
+	let pendingLogs = [];
+	let timer = null;
+	return {
+		add(logs) {
+			pendingLogs.push(logs);
+			if (timer) {
+				return;
+			}
+			timer = setTimeout(() => {
+				const batch = pendingLogs;
+				pendingLogs = [];
+				timer = null;
+				onFlush(batch);
+			}, CONSOLE_LOG_FLUSH_DELAY_MS);
+		},
+		clear() {
+			clearTimeout(timer);
+			timer = null;
+			pendingLogs = [];
+		}
+	};
+}
 
 class LogRow extends Component {
 	shouldComponentUpdate() {
@@ -91,6 +144,7 @@ export class Console extends PureComponent {
 	render() {
 		const {
 			logs,
+			hiddenLogCount,
 			isConsoleOpen,
 			onConsoleHeaderDblClick,
 			onClearConsoleBtnClick,
@@ -116,7 +170,7 @@ export class Console extends PureComponent {
 								<span class="code-wrap__header-label">
 									<Trans>Console</Trans>
 									<span class="count-label">
-										<NumberFormat value={logs.length} />
+										<NumberFormat value={logs.length + (hiddenLogCount || 0)} />
 									</span>
 								</span>
 								<div class="code-wrap__header-right-options">
@@ -144,8 +198,13 @@ export class Console extends PureComponent {
 								}}
 								data-testid="consoleItems"
 							>
-								{logs.map(args => (
-									<LogRow args={args} />
+								{hiddenLogCount ? (
+									<li class="console__row console__hidden-logs">
+										<Trans>{hiddenLogCount} older logs hidden</Trans>
+									</li>
+								) : null}
+								{logs.map(log => (
+									<LogRow key={log.id} args={log.args} />
 								))}
 							</ul>
 						</div>

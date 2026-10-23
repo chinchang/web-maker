@@ -264,6 +264,12 @@ const LocalAssets = ({ i18n }) => {
 		loadLocalAssets();
 	}, []);
 
+	// Free the thumbnail URLs when they get replaced by a reload, or on unmount.
+	useEffect(
+		() => () => localFiles.forEach(file => URL.revokeObjectURL(file.thumbUrl)),
+		[localFiles]
+	);
+
 	const loadLocalAssets = async () => {
 		try {
 			const assets = await getAllAssets();

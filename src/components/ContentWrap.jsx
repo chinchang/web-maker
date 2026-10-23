@@ -20,6 +20,7 @@ import Modal from './Modal.jsx';
 import { LocalStorageKeys } from '../constants.js';
 import {
 	getAllAssets,
+	getAssetsVersion,
 	LOCAL_ASSET_PREFIX,
 	replaceLocalAssetsWithDataUrls
 } from '../localAssetService.js';
@@ -57,6 +58,9 @@ export default class ContentWrap extends Component {
 		this.codeInPreview = { html: null, css: null, js: null };
 		this.cmCodes = { html: props.currentItem.html, css: '', js: '' };
 		this.cm = {};
+		// Version of local assets last pushed to the preview's service worker.
+		this.pushedAssetsVersion = null;
+		this.resetPushedAssets = this.resetPushedAssets.bind(this);
 
 		window.onMessageFromConsole = this.onMessageFromConsole.bind(this);
 		window.previewException = this.previewException.bind(this);
@@ -103,6 +107,13 @@ export default class ContentWrap extends Component {
 				this.onMessageFromConsole(...e.data.logs);
 			}
 		});
+
+		// The service worker's cache is shared with other Web Maker tabs, which may
+		// have changed the assets. So push them again on coming back.
+		window.addEventListener('focus', this.resetPushedAssets);
+	}
+	componentWillUnmount() {
+		window.removeEventListener('focus', this.resetPushedAssets);
 	}
 
 	onHtmlCodeChange(editor, change) {
@@ -150,10 +161,22 @@ export default class ContentWrap extends Component {
 		}, this.props.prefs.previewDelay);
 	}
 
+	/**
+	 * Makes the next preview push all local assets to the service worker again.
+	 */
+	resetPushedAssets() {
+		this.pushedAssetsVersion = null;
+	}
+
 	pushLocalAssetsToSW() {
 		if (window.IS_EXTENSION) return;
 		const talkFrame = document.getElementById('talkFrame');
 		if (!talkFrame || !talkFrame.contentWindow) return;
+
+		// The service worker keeps the assets it gets. Push only if they changed.
+		const assetsVersion = getAssetsVersion();
+		if (this.pushedAssetsVersion === assetsVersion) return;
+		this.pushedAssetsVersion = assetsVersion;
 
 		getAllAssets().then(assets => {
 			if (!assets.length) return;
@@ -168,8 +191,6 @@ export default class ContentWrap extends Component {
 	async createPreviewFile(html, css, js) {
 		this.pushLocalAssetsToSW();
 
-		const versionMatch = navigator.userAgent.match(/Chrome\/(\d+)/);
-
 		const shouldInlineJs = true;
 		var contents = getCompleteHtml(
 			html,
@@ -183,9 +204,6 @@ export default class ContentWrap extends Component {
 		if (window.IS_EXTENSION) {
 			contents = await replaceLocalAssetsWithDataUrls(contents);
 		}
-
-		var blob = new Blob([contents], { type: 'text/plain;charset=UTF-8' });
-		var blobjs = new Blob([js], { type: 'text/plain;charset=UTF-8' });
 
 		// Track if people have written code.
 		if (!trackEvent.hasTrackedCode && (html || css || js)) {
@@ -1074,6 +1092,7 @@ export default class ContentWrap extends Component {
 										src={`${PREVIEW_FRAME_HOST}/talk.html`}
 										style="display:none"
 										id="talkFrame"
+										onLoad={this.resetPushedAssets}
 									/>
 								)}
 

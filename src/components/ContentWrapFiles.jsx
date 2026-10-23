@@ -27,7 +27,11 @@ import { SWITCH_FILE_EVENT } from '../commands';
 import { commandPaletteService } from '../commandPaletteService';
 import { PreviewDimension } from './PreviewDimension';
 import { FileIcon } from './FileIcon';
-import { getAllAssets, LOCAL_ASSET_PREFIX } from '../localAssetService.js';
+import {
+	getAllAssets,
+	getAssetsVersion,
+	LOCAL_ASSET_PREFIX
+} from '../localAssetService.js';
 
 const minCodeWrapSize = 33;
 const PREVIEW_FRAME_HOST = window.DEBUG
@@ -53,6 +57,8 @@ export default class ContentWrapFiles extends Component {
 		this.fileBuffers = {};
 		// Contents of files already sent to the preview's service worker, by path.
 		this.sentFileContents = {};
+		// Version of local assets last sent to the preview's service worker.
+		this.sentAssetsVersion = null;
 		this.resetSentFiles = this.resetSentFiles.bind(this);
 		this.updateTimer = null;
 		this.htmlMode = HtmlModes.HTML;
@@ -164,7 +170,7 @@ export default class ContentWrapFiles extends Component {
 		);
 
 		// The service worker's file cache is shared with other Web Maker tabs, which
-		// may have overwritten our files. So send all files again on coming back.
+		// may have overwritten our files. So send everything again on coming back.
 		window.addEventListener('focus', this.resetSentFiles);
 	}
 	componentWillUnmount() {
@@ -173,11 +179,12 @@ export default class ContentWrapFiles extends Component {
 	}
 
 	/**
-	 * Makes the next preview send all files to the service worker, instead of
-	 * just the changed ones.
+	 * Makes the next preview send all files and local assets to the service
+	 * worker, instead of just the changed ones.
 	 */
 	resetSentFiles() {
 		this.sentFileContents = {};
+		this.sentAssetsVersion = null;
 	}
 
 	getEditorOptions(fileName = '') {
@@ -295,15 +302,19 @@ export default class ContentWrapFiles extends Component {
 			}
 		});
 
-		// Push local assets to SW cache
-		getAllAssets().then(assets => {
-			if (!assets.length) return;
-			const assetObj = {};
-			assets.forEach(asset => {
-				assetObj[LOCAL_ASSET_PREFIX + asset.name] = asset.blob;
+		// Push local assets to SW cache, if they changed since the last push
+		const assetsVersion = getAssetsVersion();
+		if (this.sentAssetsVersion !== assetsVersion) {
+			this.sentAssetsVersion = assetsVersion;
+			getAllAssets().then(assets => {
+				if (!assets.length) return;
+				const assetObj = {};
+				assets.forEach(asset => {
+					assetObj[LOCAL_ASSET_PREFIX + asset.name] = asset.blob;
+				});
+				window.talkFrame.contentWindow.postMessage(assetObj, '*');
 			});
-			window.talkFrame.contentWindow.postMessage(assetObj, '*');
-		});
+		}
 
 		// navigator.serviceWorker.controller.postMessage(obj);
 		if (Object.keys(obj).length) {

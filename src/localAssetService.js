@@ -3,8 +3,21 @@ const STORE_NAME = 'assets';
 const DB_VERSION = 1;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
+// Single DB connection, reused across calls.
+let dbPromise = null;
+
+// Bumped whenever an asset is added or removed in this tab, so callers can tell
+// whether the assets they last used are stale.
+let assetsVersion = 0;
+
+// Data URLs of assets by name, so they don't get re-encoded on every preview.
+const dataUrlCache = new Map();
+
 function openDB() {
-	return new Promise((resolve, reject) => {
+	if (dbPromise) {
+		return dbPromise;
+	}
+	dbPromise = new Promise((resolve, reject) => {
 		const request = indexedDB.open(DB_NAME, DB_VERSION);
 		request.onupgradeneeded = e => {
 			const db = e.target.result;
@@ -12,9 +25,30 @@ function openDB() {
 				db.createObjectStore(STORE_NAME, { keyPath: 'name' });
 			}
 		};
-		request.onsuccess = e => resolve(e.target.result);
-		request.onerror = e => reject(e.target.error);
+		request.onsuccess = e => {
+			const db = e.target.result;
+			// Let a newer version of the DB (eg. from another tab) take over.
+			db.onversionchange = () => {
+				db.close();
+				dbPromise = null;
+			};
+			resolve(db);
+		};
+		request.onerror = e => {
+			dbPromise = null;
+			reject(e.target.error);
+		};
 	});
+	return dbPromise;
+}
+
+function onAssetsChange() {
+	assetsVersion++;
+	dataUrlCache.clear();
+}
+
+export function getAssetsVersion() {
+	return assetsVersion;
 }
 
 export async function getAllAssets() {
@@ -66,7 +100,10 @@ export async function addAsset(file) {
 		const store = tx.objectStore(STORE_NAME);
 		const asset = { name, blob, type: file.type };
 		const request = store.put(asset);
-		request.onsuccess = () => resolve(asset);
+		request.onsuccess = () => {
+			onAssetsChange();
+			resolve(asset);
+		};
 		request.onerror = e => reject(e.target.error);
 	});
 }
@@ -76,7 +113,10 @@ export async function removeAsset(name) {
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE_NAME, 'readwrite');
 		const request = tx.objectStore(STORE_NAME).delete(name);
-		request.onsuccess = () => resolve();
+		request.onsuccess = () => {
+			onAssetsChange();
+			resolve();
+		};
 		request.onerror = e => reject(e.target.error);
 	});
 }
@@ -93,6 +133,8 @@ function blobToDataUrl(blob) {
 }
 
 export async function replaceLocalAssetsWithDataUrls(html) {
+	if (!html.includes(LOCAL_ASSET_PREFIX)) return html;
+
 	const assets = await getAllAssets();
 	if (!assets.length) return html;
 
@@ -100,8 +142,12 @@ export async function replaceLocalAssetsWithDataUrls(html) {
 	for (const asset of assets) {
 		const localUrl = LOCAL_ASSET_PREFIX + asset.name;
 		if (result.includes(localUrl)) {
-			const dataUrl = await blobToDataUrl(asset.blob);
-			result = result.split(localUrl).join(dataUrl);
+			// Size is part of the key in case the asset got replaced from another tab.
+			const cacheKey = `${asset.name}:${asset.blob.size}`;
+			if (!dataUrlCache.has(cacheKey)) {
+				dataUrlCache.set(cacheKey, await blobToDataUrl(asset.blob));
+			}
+			result = result.split(localUrl).join(dataUrlCache.get(cacheKey));
 		}
 	}
 	return result;

@@ -13,15 +13,18 @@ export function getExtensionFromFileName(fileName) {
  * @param {array} files Nested file structure
  */
 export function linearizeFiles(files) {
-	function reduceToLinearFiles(_files) {
-		return _files.reduce((list, currentFile) => {
-			if (currentFile.isFolder) {
-				return [...list, ...reduceToLinearFiles(currentFile.children)];
+	const list = [];
+	function addFiles(_files) {
+		_files.forEach(file => {
+			if (file.isFolder) {
+				addFiles(file.children);
+			} else {
+				list.push(file);
 			}
-			return [...list, currentFile];
-		}, []);
+		});
 	}
-	return reduceToLinearFiles(files);
+	addFiles(files);
+	return list;
 }
 
 /**

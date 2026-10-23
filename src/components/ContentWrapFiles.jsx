@@ -51,6 +51,9 @@ export default class ContentWrapFiles extends Component {
 			this.setState(prevState => appendLogs(prevState, newLogs))
 		);
 		this.fileBuffers = {};
+		// Contents of files already sent to the preview's service worker, by path.
+		this.sentFileContents = {};
+		this.resetSentFiles = this.resetSentFiles.bind(this);
 		this.updateTimer = null;
 		this.htmlMode = HtmlModes.HTML;
 		this.prefs = {};
@@ -90,6 +93,7 @@ export default class ContentWrapFiles extends Component {
 		) {
 			this.fileBuffers = {};
 			this.state.selectedFile = null;
+			this.resetSentFiles();
 		}
 
 		// If selectedFile got deleted
@@ -158,9 +162,22 @@ export default class ContentWrapFiles extends Component {
 				}
 			})
 		);
+
+		// The service worker's file cache is shared with other Web Maker tabs, which
+		// may have overwritten our files. So send all files again on coming back.
+		window.addEventListener('focus', this.resetSentFiles);
 	}
 	componentWillUnmount() {
 		this.commandPaletteSubscriptions.forEach(unsubscribeFn => unsubscribeFn());
+		window.removeEventListener('focus', this.resetSentFiles);
+	}
+
+	/**
+	 * Makes the next preview send all files to the service worker, instead of
+	 * just the changed ones.
+	 */
+	resetSentFiles() {
+		this.sentFileContents = {};
 	}
 
 	getEditorOptions(fileName = '') {
@@ -249,19 +266,18 @@ export default class ContentWrapFiles extends Component {
 
 	createPreviewFile() {
 		var obj = {};
-		const duplicateFiles = JSON.parse(
-			JSON.stringify(this.props.currentItem.files)
-		);
 		// Namespace all file paths to '/user' because thats what the service worker
 		// recognizes.
-		const files = linearizeFiles(assignFilePaths(duplicateFiles, ''));
+		const files = linearizeFiles(
+			assignFilePaths(this.props.currentItem.files, '')
+		);
 
 		files.forEach(file => {
-			obj[file.path] = file.content || '';
+			let content = file.content || '';
 
 			// Add screenlog to index.html
 			if (file.name === 'index.html') {
-				obj[file.path] =
+				content =
 					'<script src="' +
 					(chrome.extension
 						? chrome.runtime.getURL('lib/screenlog.js')
@@ -269,7 +285,13 @@ export default class ContentWrapFiles extends Component {
 								window.DEBUG ? '' : BASE_PATH
 							}/lib/screenlog.js`) +
 					'"></script>' +
-					obj[file.path];
+					content;
+			}
+
+			// The service worker keeps the files it gets, so only send what changed.
+			if (this.sentFileContents[file.path] !== content) {
+				obj[file.path] = content;
+				this.sentFileContents[file.path] = content;
 			}
 		});
 
@@ -284,7 +306,9 @@ export default class ContentWrapFiles extends Component {
 		});
 
 		// navigator.serviceWorker.controller.postMessage(obj);
-		window.talkFrame.contentWindow.postMessage(obj, '*');
+		if (Object.keys(obj).length) {
+			window.talkFrame.contentWindow.postMessage(obj, '*');
+		}
 
 		if (this.detachedWindow) {
 			log('✉️ Sending message to detached window');
@@ -685,7 +709,13 @@ export default class ContentWrapFiles extends Component {
 								allowfullscreen
 							/>
 
-							<iframe src={`${PREVIEW_FRAME_HOST}/talk.html`} id="talkFrame" />
+							{/* talk.html reloads itself if its service worker isn't ready,
+							dropping the files sent to it. So send all of them next time. */}
+							<iframe
+								src={`${PREVIEW_FRAME_HOST}/talk.html`}
+								id="talkFrame"
+								onLoad={this.resetSentFiles}
+							/>
 
 							<PreviewDimension ref={comp => (this.previewDimension = comp)} />
 

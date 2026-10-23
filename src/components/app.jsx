@@ -1454,11 +1454,10 @@ export default class App extends Component {
 	}
 	onCodeChange(type, code, isUserChange) {
 		if (this.state.currentItem.files) {
-			linearizeFiles(this.state.currentItem.files).map(file => {
-				if (file.path === type.path) {
-					file.content = code;
-				}
-			});
+			const { file } = getFileFromPath(this.state.currentItem.files, type.path);
+			if (file) {
+				file.content = code;
+			}
 		} else {
 			this.state.currentItem[type] = code;
 		}
@@ -2591,7 +2590,11 @@ export default class App extends Component {
 					</Modal>
 					<CommandPalette
 						show={this.state.isCommandPaletteOpen}
-						files={linearizeFiles(this.state.currentItem.files || [])}
+						files={
+							this.state.isCommandPaletteOpen
+								? linearizeFiles(this.state.currentItem.files || [])
+								: []
+						}
 						isCommandMode={this.state.isCommandPaletteInCommandMode}
 						closeHandler={() => this.setState({ isCommandPaletteOpen: false })}
 					/>

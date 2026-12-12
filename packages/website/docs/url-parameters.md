@@ -74,9 +74,11 @@ https://webmaker.app/create/?cssMode=scss&html=%3Cdiv%20class%3D%22card%22%3E%3C
 
 Pick a specific editor layout when opening Web Maker.
 
-| Parameter | Allowed values                       | Meaning                                                                                                                    |
-| --------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `layout`  | `1`, `2`, `3`, `4`, `5`, `6`, `full` | Layout mode index. `full` is shorthand for layout `4`. See the [Layouts doc](/docs/layouts/) for what each one looks like. |
+| Parameter | Allowed values                  | Meaning                                                                        |
+| --------- | ------------------------------- | ------------------------------------------------------------------------------ |
+| `layout`  | `1`, `2`, `3`, `4`, `5`, `full` | Desktop layout. `full` is shorthand for layout `4`. See [Layouts](/docs/layouts/). |
+
+Select layout 6 (tabbed code panes) from the toolbar. When the editor opens in a viewport under 600px wide, it selects the tabbed layout automatically.
 
 **Example** — open in full preview layout:
 
@@ -130,3 +132,7 @@ All parameters can be combined freely using `&` between them. Example — Pug + 
 ```
 https://webmaker.app/create/?htmlMode=jade&cssMode=scss&layout=full&html=h1%20Hi&css=h1%20%7B%20color%3A%20tomato%3B%20%7D
 ```
+
+## Check a link before sharing it
+
+Open the exact URL you plan to share in a private window or a [separate browser profile](https://cloudbrowser.tv/browser-in-browser#browser-profiles). At the recipient’s expected viewport width, check the preview and any code panes the layout displays. Test both desktop and narrow widths if the layout matters. This also helps catch links that depend on your saved editor settings.

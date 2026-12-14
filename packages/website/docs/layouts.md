@@ -52,7 +52,7 @@ The layout setting is saved per creation, so each of your creations can use a di
 
 ## Responsive behavior
 
-On screens narrower than 600px, Web Maker automatically switches to Layout 2 (preview on bottom) for the best mobile experience.
+When Web Maker opens in a viewport narrower than 600px, it selects Layout 6 (tabbed code panes), including when a different layout is requested in the URL.
 
 ## Collapsing panes
 

@@ -452,6 +452,11 @@ export default class CodeEditor extends Component {
 					Enter: 'emmetInsertLineBreak'
 				}
 			});
+			if (options.labelledBy) {
+				this.instance
+					.getInputField()
+					.setAttribute('aria-labelledby', options.labelledBy);
+			}
 			this.editorReadyDeferred.resolve();
 
 			this.instance.on('focus', editor => {

@@ -211,11 +211,13 @@ export class Console extends PureComponent {
 						<div
 							id="consolePromptEl"
 							class="console__prompt flex flex-v-center flex-shrink-0"
+							inert={!isConsoleOpen}
 						>
 							<svg width="18" height="18" fill="#346fd2">
 								<use xlinkHref="#chevron-icon" />
 							</svg>
 							<input
+								aria-label={i18n._(t`Console input`)}
 								tabIndex={isConsoleOpen ? 0 : -1}
 								onKeyUp={onEvalInputKeyup}
 								class="console-exec-input"

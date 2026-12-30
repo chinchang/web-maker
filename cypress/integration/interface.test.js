@@ -5,6 +5,23 @@ describe('Testing interfaces', () => {
 		cy.init();
 	});
 
+	it('Associates each CodeMirror input with its pane heading', () => {
+		['html', 'css', 'js'].forEach(type => {
+			cy.get(`#${type}CodeEl .CodeMirror textarea`)
+				.should('have.attr', 'aria-labelledby')
+				.then(id => cy.get(`#${id}`).should('have.text', type.toUpperCase()));
+		});
+	});
+
+	it('Exposes the labeled console prompt only while open', () => {
+		cy.get('#consolePromptEl').should('have.attr', 'inert');
+		cy.get('[data-testid=toggleConsole]').click();
+		cy.get('#consolePromptEl').should('not.have.attr', 'inert');
+		cy.get('.console-exec-input').should('have.attr', 'aria-label', 'Console input');
+		cy.get('[data-testid=toggleConsole]').click();
+		cy.get('#consolePromptEl').should('have.attr', 'inert');
+	});
+
 	it('New button should create a new item if no unsaved changes present', () => {
 		cy.get('[data-testid=newButton]').click();
 

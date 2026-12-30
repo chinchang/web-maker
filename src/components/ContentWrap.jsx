@@ -811,7 +811,7 @@ export default class ContentWrap extends Component {
 											dropdow
 											title={i18n._(t`Click to change`)}
 										>
-											<span class="code-wrap__header-label">
+											<span id="html-editor-label" class="code-wrap__header-label">
 												{modes[this.props.currentItem.htmlMode || 'html'].label}
 											</span>
 											<span class="caret" />
@@ -863,6 +863,7 @@ export default class ContentWrap extends Component {
 										}
 										options={{
 											mode: 'htmlmixed',
+											labelledBy: 'html-editor-label',
 											profile: 'xhtml',
 											gutters: [
 												'CodeMirror-linenumbers',
@@ -898,7 +899,7 @@ export default class ContentWrap extends Component {
 										onDblClick={this.codeWrapHeaderDblClickHandler.bind(this)}
 									>
 										<label class="btn-group" title={i18n._(t`Click to change`)}>
-											<span class="code-wrap__header-label">
+											<span id="css-editor-label" class="code-wrap__header-label">
 												{modes[this.props.currentItem.cssMode || 'css'].label}
 											</span>
 											<span class="caret" />
@@ -962,6 +963,7 @@ export default class ContentWrap extends Component {
 										}
 										options={{
 											mode: 'css',
+											labelledBy: 'css-editor-label',
 											gutters: [
 												'error-gutter',
 												'CodeMirror-linenumbers',
@@ -995,7 +997,7 @@ export default class ContentWrap extends Component {
 										onDblClick={this.codeWrapHeaderDblClickHandler.bind(this)}
 									>
 										<label class="btn-group" title={i18n._(t`Click to change`)}>
-											<span class="code-wrap__header-label">
+											<span id="js-editor-label" class="code-wrap__header-label">
 												{modes[this.props.currentItem.jsMode || 'js'].label}
 											</span>
 											<span class="caret" />
@@ -1043,6 +1045,7 @@ export default class ContentWrap extends Component {
 										}
 										options={{
 											mode: 'javascript',
+											labelledBy: 'js-editor-label',
 											gutters: [
 												'error-gutter',
 												'CodeMirror-linenumbers',
